@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -71,13 +70,13 @@ const TAP_ZOOM = 3;
  * tik erop en hij vult het scherm, nog een tik en je ziet het hele
  * kaartje weer.
  *
- * **Knijpen: twee implementaties, met opzet.** Op iOS zoomt de ScrollView
- * van die ene pagina zelf (`maximumZoomScale`) — dat is de native pinch
- * die Foto's ook gebruikt, en die kan bovendien naar een rechthoek
- * springen. Op Android doen die props niets, dus daar zit een eigen pinch
- * + pan + tik op gesture-handler. Niet omdat twee paden mooi zijn, maar
- * omdat inzoomen op een barcode geen luxe is: kan de scanner het niet
- * lezen, dan sta je bij de deur met een ticket dat je niet kan tonen.
+ * **Knijpen: één implementatie, op beide platforms.** Eerst zoomde iOS
+ * met de native ScrollView (`maximumZoomScale`). Die zoom zat in de
+ * native view en niet in onze state, en views komen uit een pool: een
+ * vorig kaartje bracht z'n zoom mee, en na vier pogingen tot resetten
+ * bleef dat gebeuren. Nu is het pinch + pan + tik op gesture-handler, met
+ * de stand in shared values die bij elke mount op 1 beginnen, en nooit
+ * voorbij de rand van het vel.
  *
  * Sluiten gaat via de kruisknop en niet via een tik op de achtergrond: bij
  * ingezoomd beeld is elke tik ook het begin van een sleep.
@@ -102,17 +101,14 @@ export function ZoomableImages({
   const [box, setBox] = useState({ width: 0, height: 0 });
   const { width, height } = box;
   const insets = useSafeAreaInsets();
-  const isIos = Platform.OS === 'ios';
   const pager = useRef<ScrollView>(null);
   const [current, setCurrent] = useState(0);
   // Waar je op inzoomde, in de coördinaten van een pagina, plus de
   // verhouding van de pagina waar het op sloeg.
   const [focus, setFocus] = useState<PageFocus>(null);
-  // Op Android staat het bladeren uit zodra je inzoomt: daar is het
-  // verschuiven een eigen gebaar en zou dezelfde veeg twee dingen
-  // betekenen. Op iOS regelt de scrollview dat zelf — ben je aan de rand
-  // van je ingezoomde kaartje, dan neemt de pager het over. Dát is wat je
-  // wil bij twee kaartjes: scannen, vegen, scannen.
+  // Het bladeren staat uit zodra je inzoomt: anders betekent dezelfde
+  // veeg twee dingen, en schoof een beetje verschuiven je half naar het
+  // volgende kaartje. Ingezoomd wissel je met de nummers onderaan.
   const [zoomed, setZoomed] = useState(false);
 
   // Ander document, andere uitsnede. Zonder dit houdt een viewer die
@@ -144,18 +140,19 @@ export function ZoomableImages({
         ref={pager}
         horizontal
         pagingEnabled
-        scrollEnabled={pages.length > 1 && (isIos || !zoomed)}
+        scrollEnabled={pages.length > 1 && !zoomed}
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={(e) =>
           setCurrent(Math.round(e.nativeEvent.contentOffset.x / width))
         }
       >
-        {pages.map((page) => (
+        {pages.map((page, index) => (
           <ZoomablePage
             key={page.uri}
             page={page}
             width={width}
             height={height}
+            active={index === current}
             focus={sameShape(page, focus) ? focus : null}
             onFocus={setFocus}
             onZoom={setZoomed}
@@ -222,6 +219,7 @@ function ZoomablePage({
   width,
   height,
   focus,
+  active,
   onFocus,
   onZoom,
   onReady,
@@ -231,6 +229,9 @@ function ZoomablePage({
   height: number;
   /** De zoom van een pagina die er hetzelfde uitziet, of niets. */
   focus: PageFocus;
+  /** De pagina die nu in beeld is. Alleen die bepaalt of de pager op slot
+      zit; een ingezoomd kaartje ernaast mag je niet vastzetten. */
+  active: boolean;
   onFocus: (focus: PageFocus) => void;
   onZoom: (zoomed: boolean) => void;
   /** Deze pagina staat goed. Tot dat van álle pagina's binnen is toont de
@@ -238,99 +239,42 @@ function ZoomablePage({
       scheef staat op het moment dat je 'm nodig hebt. */
   onReady: () => void;
 }) {
-  const isIos = Platform.OS === 'ios';
-  const view = useRef<ScrollView>(null);
-  const zoom = useRef(1);
-  // Wat deze pagina al toont. Bij de mount is dat per definitie de
-  // uitsnede die er nú ligt: een pagina die nog geen layout heeft kan je
-  // niet naar een rechthoek zoomen — iOS rekent dan met nul en schuift
-  // het vel het beeld uit, waarna ook uitzoomen niets meer teruggeeft.
-  // De zoom reist dus mee naar pagina's die al openstaan (dat is precies
-  // het geval bij vegen), niet naar pagina's die nog geboren worden.
   const applied = useRef<PageFocus>(focus);
 
+  // Alle zoom zit hier, in shared values die bij elke mount op 1 beginnen.
+  // Niet meer in de native scrollview: die kwam uit de hergebruik-pool met
+  // de zoom van een vorig kaartje, en geen reset kreeg dat betrouwbaar weg.
   const scale = useSharedValue(1);
-  const savedScale = useSharedValue(1);
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
-  const savedTx = useSharedValue(0);
-  const savedTy = useSharedValue(0);
+  const start = useSharedValue({ s: 1, x: 0, y: 0, fx: 0, fy: 0 });
+  const panStart = useSharedValue({ x: 0, y: 0 });
 
-  const reset = () => {
-    'worklet';
-    scale.value = withTiming(1);
-    tx.value = withTiming(0);
-    ty.value = withTiming(0);
-    savedScale.value = 1;
-    savedTx.value = 0;
-    savedTy.value = 0;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const report = (zoomed: boolean) => {
+    if (activeRef.current) onZoom(zoomed);
+  };
+  // Kom je op deze pagina, dan zegt hij zelf hoe hij erbij staat.
+  useEffect(() => {
+    if (active) onZoom(scale.value > 1.02);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
+  const set = (s: number, x: number, y: number, animated: boolean) => {
+    const to = (v: number) => (animated ? withTiming(v) : v);
+    scale.value = to(s);
+    tx.value = to(clamp(x, s, width));
+    ty.value = to(clamp(y, s, height));
+    report(s > 1.02);
   };
 
-  /** Wat iOS nodig heeft om naar een rechthoek te zoomen. */
-  const scroller = () =>
-    view.current as unknown as {
-      scrollResponderZoomTo?: (rect: {
-        x: number;
-        y: number;
-        width: number;
-        height: number;
-        animated?: boolean;
-      }) => void;
-    } | null;
+  const showWhole = (animated = true) => set(1, 0, 0, animated);
 
-  const showWhole = (animated = true) => {
-    if (isIos) {
-      // Zelf bijhouden wat we zetten. `onScroll` vuurt niet betrouwbaar
-      // bij een zoom die wij opdragen (zeker niet zonder animatie), en
-      // dan denkt de volgende tik dat je nog uitgezoomd bent en zoomt hij
-      // nóg een keer in — waarna je je ticket kwijt bent.
-      zoom.current = 1;
-      scroller()?.scrollResponderZoomTo?.({
-        x: 0,
-        y: 0,
-        width,
-        height,
-        animated,
-      });
-      // En de scrollstand erbij. `zoomToRect` rekent uit welke schaal er
-      // bij die rechthoek hoort, ziet dat we al op 1 staan en doet dan
-      // *niets* — ook niet aan de verschuiving. Een scrollview die uit de
-      // hergebruik-pool komt brengt die verschuiving wél mee, en dan hangt
-      // je ticket half buiten beeld op een scherm dat verder klopt. Dat is
-      // de stand die overleefde wat je ook deed: uitzoomen hielp niet, en
-      // sluiten en opnieuw openen ook niet.
-      view.current?.scrollTo({ x: 0, y: 0, animated });
-      return;
-    }
-    reset();
-    onZoom(false);
-  };
-
-  const showPoint = (x: number, y: number, animated = true) => {
-    if (isIos) {
-      zoom.current = TAP_ZOOM;
-      scroller()?.scrollResponderZoomTo?.({
-        x: x - width / TAP_ZOOM / 2,
-        y: y - height / TAP_ZOOM / 2,
-        width: width / TAP_ZOOM,
-        height: height / TAP_ZOOM,
-        animated,
-      });
-      return;
-    }
-    // De verschuiving die het punt onder je vinger naar het midden
-    // brengt: de afstand tot het midden, maal de schaal, de andere kant
-    // op.
-    const dx = -(x - width / 2) * TAP_ZOOM;
-    const dy = -(y - height / 2) * TAP_ZOOM;
-    scale.value = withTiming(TAP_ZOOM);
-    tx.value = withTiming(dx);
-    ty.value = withTiming(dy);
-    savedScale.value = TAP_ZOOM;
-    savedTx.value = dx;
-    savedTy.value = dy;
-    onZoom(true);
-  };
+  // De verschuiving die het punt onder je vinger naar het midden brengt:
+  // de afstand tot het midden, maal de schaal, de andere kant op.
+  const showPoint = (x: number, y: number, animated = true) =>
+    set(TAP_ZOOM, -(x - width / 2) * TAP_ZOOM, -(y - height / 2) * TAP_ZOOM, animated);
 
   /**
    * Eén tik: inzoomen op het punt waar je tikte, of terug naar de hele
@@ -342,8 +286,7 @@ function ZoomablePage({
    * binnen in de coördinaten van de pagina zelf.
    */
   const tapAt = (x: number, y: number) => {
-    const zoomedIn = isIos ? zoom.current > 1.02 : scale.value > 1.02;
-    if (zoomedIn) {
+    if (scale.value > 1.02) {
       showWhole();
       applied.current = null;
       onFocus(null);
@@ -371,62 +314,64 @@ function ZoomablePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
-  /**
-   * Bij de eerste layout: zet deze pagina expliciet op z'n uitgangspunt.
-   *
-   * Twee redenen. React Native hergebruikt native views uit een pool, en
-   * de zoom die we met `scrollResponderZoomTo` zetten hoort bij de view en
-   * niet bij onze props — dus kan een pagina met de zoom van een vórig
-   * kaartje uit die pool komen. Je ziet dan niets: het vel staat buiten
-   * beeld en ook uitzoomen brengt het niet terug, want daar rekent iOS
-   * mee vanaf dezelfde scheve stand. Alleen de app afsluiten hielp.
-   *
-   * En het moet ná de layout: zoomen naar een rechthoek in een view die
-   * nog geen maat heeft rekent met nul en levert precies dezelfde scheve
-   * stand op.
-   */
+  // Een zoom hoort bij de maat waarin hij gezet is. Verandert het vlak
+  // (sheet-inset, paginabalk), dan opnieuw zetten.
   const laidOut = useRef('');
   const onPageLayout = () => {
-    // Op maat, niet op "al een keer gedaan". Het vlak verandert na de
-    // eerste meting nog een keer — de sheet-inset komt binnen, de balk met
-    // paginanummers verschijnt — en een zoom hoort bij de maat waarin hij
-    // gezet is. Sloegen we die tweede keer over, dan bleef er een uitsnede
-    // staan die bij het oude vlak hoorde: verkeerd formaat, verkeerde plek.
     const size = width + 'x' + height;
     if (laidOut.current === size) return;
     const first = laidOut.current === '';
     laidOut.current = size;
-    // Een frame wachten. `onLayout` zegt dat de inhoud een maat heeft,
-    // maar de scrollview verwerkt z'n contentSize pas in de volgende
-    // teken-beurt; zoomen naar een rechthoek dáárvoor pakt soms wel en
-    // soms niet. Dat was de "een op de drie".
-    requestAnimationFrame(() => {
-      if (focus) showPoint(focus.x, focus.y, false);
-      else showWhole(false);
-      if (first) onReady();
-    });
+    if (focus) showPoint(focus.x, focus.y, false);
+    else showWhole(false);
+    if (first) onReady();
   };
 
+  // Knijpen rond je vingers, niet rond het midden: het punt tussen je
+  // vingers blijft liggen waar het lag, en schuiven met twee vingers
+  // schuift mee. Nooit verder dan de rand van het vel.
   const pinch = Gesture.Pinch()
+    .onStart((e) => {
+      start.value = {
+        s: scale.value,
+        x: tx.value,
+        y: ty.value,
+        fx: e.focalX,
+        fy: e.focalY,
+      };
+    })
     .onUpdate((e) => {
-      const next = savedScale.value * e.scale;
-      scale.value = Math.min(MAX_ZOOM, Math.max(1, next));
+      const b = start.value;
+      const s = Math.min(MAX_ZOOM, Math.max(1, b.s * e.scale));
+      const k = s / b.s;
+      scale.value = s;
+      tx.value = clamp(e.focalX - width / 2 - k * (b.fx - width / 2 - b.x), s, width);
+      ty.value = clamp(e.focalY - height / 2 - k * (b.fy - height / 2 - b.y), s, height);
     })
     .onEnd(() => {
-      savedScale.value = scale.value;
-      if (scale.value <= 1.02) reset();
-      runOnJS(onZoom)(scale.value > 1.02);
+      if (scale.value <= 1.02) {
+        scale.value = withTiming(1);
+        tx.value = withTiming(0);
+        ty.value = withTiming(0);
+      }
+      runOnJS(report)(scale.value > 1.02);
     });
 
+  // Schuiven met één vinger, alleen als je ingezoomd bent. Uitgezoomd
+  // laat hij los voordat hij begint, zodat de pager je veeg krijgt.
   const pan = Gesture.Pan()
-    .onUpdate((e) => {
-      if (savedScale.value <= 1) return;
-      tx.value = savedTx.value + e.translationX;
-      ty.value = savedTy.value + e.translationY;
+    .maxPointers(1)
+    .manualActivation(true)
+    .onTouchesMove((_e, state) => {
+      if (scale.value > 1.02) state.activate();
+      else state.fail();
     })
-    .onEnd(() => {
-      savedTx.value = tx.value;
-      savedTy.value = ty.value;
+    .onStart(() => {
+      panStart.value = { x: tx.value, y: ty.value };
+    })
+    .onUpdate((e) => {
+      tx.value = clamp(panStart.value.x + e.translationX, scale.value, width);
+      ty.value = clamp(panStart.value.y + e.translationY, scale.value, height);
     });
 
   const zoomStyle = useAnimatedStyle(() => ({
@@ -437,53 +382,39 @@ function ZoomablePage({
     ],
   }));
 
-  const image = (
-    <Pressable
-      onPress={(e) => tapAt(e.nativeEvent.locationX, e.nativeEvent.locationY)}
-      onLayout={onPageLayout}
-      style={{ width, height }}
-    >
-      <Image
-        source={{ uri: page.uri }}
-        style={{ width, height }}
-        contentFit="contain"
-      />
-    </Pressable>
-  );
-
-  if (isIos) {
-    return (
-      <ScrollView
-        ref={view}
-        style={{ width, height }}
-        contentContainerStyle={{ width, height }}
-        maximumZoomScale={MAX_ZOOM}
-        minimumZoomScale={1}
-        showsVerticalScrollIndicator={false}
-        showsHorizontalScrollIndicator={false}
-        onScroll={(e) => {
-          zoom.current = e.nativeEvent.zoomScale ?? 1;
-          onZoom(zoom.current > 1.02);
-        }}
-        scrollEventThrottle={32}
-      >
-        {image}
-      </ScrollView>
-    );
-  }
-
   return (
     // Knippen op de pagina zelf: een ingezoomd vel is groter dan z'n
-    // plek in de pager en lag anders over het volgende kaartje heen —
-    // wit papier dwars over de code die je net had aangewezen.
-    <View style={{ width, height, overflow: 'hidden' }}>
-      <GestureDetector gesture={Gesture.Simultaneous(pinch, pan)}>
+    // plek in de pager en lag anders over het volgende kaartje heen.
+    // De gebaren op dit vaste vlak, niet op het geschaalde vel: dan
+    // komen de vingerposities binnen in schermcoördinaten.
+    <GestureDetector gesture={Gesture.Simultaneous(pinch, pan)}>
+      <View style={{ width, height, overflow: 'hidden' }}>
         <Animated.View style={[{ width, height }, zoomStyle]}>
-          {image}
+          <Pressable
+            onPress={(e) =>
+              tapAt(e.nativeEvent.locationX, e.nativeEvent.locationY)
+            }
+            onLayout={onPageLayout}
+            style={{ width, height }}
+          >
+            <Image
+              source={{ uri: page.uri }}
+              style={{ width, height }}
+              contentFit="contain"
+            />
+          </Pressable>
         </Animated.View>
-      </GestureDetector>
-    </View>
+      </View>
+    </GestureDetector>
   );
+}
+
+/** Hoe ver een vel op schaal `s` mag schuiven voordat er naast het papier
+    niets meer te zien is. */
+function clamp(v: number, s: number, size: number) {
+  'worklet';
+  const max = ((s - 1) * size) / 2;
+  return Math.min(max, Math.max(-max, v));
 }
 
 const styles = StyleSheet.create({
