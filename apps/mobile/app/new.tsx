@@ -383,8 +383,12 @@ export default function NewScreen() {
     </Pressable>
   );
 
-  /** De geschiedenis is gevraagd maar nog niet binnen. */
-  const historyLoading = inHistory && history === undefined;
+  /** De geschiedenis is gevraagd maar nog niet binnen, en er staat nog
+      niets om naar te kijken. Staat het venster er wél, dan laadt de
+      geschiedenis onder in de voetregel: de lijst vervangen door een
+      spinner gooide je scrollstand weg en zette je soms weer bovenaan. */
+  const historyLoading =
+    inHistory && history === undefined && (active?.events.length ?? 0) === 0;
   const isEmpty =
     !isLoading && !historyLoading && !error && (events?.length ?? 0) === 0;
 
@@ -576,6 +580,10 @@ export default function NewScreen() {
           // erger dan een knop die je niet nodig had.
           onEndReached={loadMore}
           onEndReachedThreshold={0.6}
+          // Een lading kan rijen ín een dag zetten die je al voorbij was
+          // (binnen een dag sorteren we op event-datum). Zonder dit
+          // schuift alles onder je vinger weg; zo blijft wat je ziet staan.
+          maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
           ListFooterComponent={
             // Op het plafond van de server. Niet zwijgend stoppen: de
             // teller bovenaan noemt duizenden events en dan lijkt een
