@@ -17,6 +17,7 @@ import {
   fromDateTimeLocal,
   toDateTimeLocal,
 } from './layout.js';
+import { GENRES } from '../../alerts/genres.js';
 import { linkEventArtists } from '../../jobs/eventArtists.js';
 import { ensureArtistByName } from '../artist-follows.js';
 import { generateCaption } from '../../social/caption.js';
@@ -3733,6 +3734,40 @@ adminUi.get('/insights', async (c) => {
       ) l GROUP BY route ORDER BY people DESC LIMIT 15`)
   ).rows as Array<{ route: string; people: number }>;
 
+  // ─── Smaak: wat mensen volgen en leuk vinden ─────────────────────
+  // Uit de tabellen zelf, niet uit app_events: zo telt ook alles van vóór
+  // de onboarding mee (hartjes op zalen, Spotify-imports, MCP).
+  const [tasteTotals] = (
+    await db.execute(sql`SELECT
+      (SELECT COUNT(DISTINCT user_id) FROM venue_follows WHERE state = 'volgen')::int AS venue_people,
+      (SELECT COUNT(DISTINCT user_id) FROM artist_follows)::int AS artist_people,
+      (SELECT COUNT(DISTINCT user_id) FROM genre_prefs)::int AS genre_people`)
+  ).rows as Array<{ venue_people: number; artist_people: number; genre_people: number }>;
+  const topVenues = (
+    await db.execute(sql`
+      SELECT v.name, v.city::text AS city,
+        COUNT(*) FILTER (WHERE f.state = 'volgen')::int AS followers,
+        COUNT(*) FILTER (WHERE f.state = 'volgen' AND f.created_at > NOW() - INTERVAL '30 days')::int AS recent,
+        COUNT(*) FILTER (WHERE f.state = 'blokken')::int AS blocked
+      FROM venue_follows f JOIN venues v ON v.id = f.venue_id
+      GROUP BY v.id ORDER BY followers DESC, blocked DESC, v.name LIMIT 20`)
+  ).rows as Array<{ name: string; city: string; followers: number; recent: number; blocked: number }>;
+  const topArtists = (
+    await db.execute(sql`
+      SELECT a.name, COUNT(*)::int AS followers,
+        COUNT(*) FILTER (WHERE f.created_at > NOW() - INTERVAL '30 days')::int AS recent
+      FROM artist_follows f JOIN artists a ON a.id = f.artist_id
+      GROUP BY a.id ORDER BY followers DESC, a.name LIMIT 20`)
+  ).rows as Array<{ name: string; followers: number; recent: number }>;
+  const genreTaste = (
+    await db.execute(sql`
+      SELECT genre,
+        COUNT(*) FILTER (WHERE sentiment = 'like')::int AS likes,
+        COUNT(*) FILTER (WHERE sentiment = 'dislike')::int AS dislikes
+      FROM genre_prefs GROUP BY genre ORDER BY likes DESC, dislikes DESC LIMIT 25`)
+  ).rows as Array<{ genre: string; likes: number; dislikes: number }>;
+  const genreLabel = (k: string) => (GENRES as Record<string, { label: string }>)[k]?.label ?? k;
+
   const settings = Object.keys(SETTING_LABELS)
     .map((key) => ({ key, rows: settingRows.filter((r) => r.key === key) }))
     .filter((s) => s.rows.length > 0);
@@ -3879,6 +3914,104 @@ adminUi.get('/insights', async (c) => {
             ))}
           </div>
         )}
+      </section>
+
+      {/* ── Smaak ── */}
+      <section style="margin-top:1.5rem;">
+        <h3>Smaak</h3>
+        <p style="opacity:0.7;font-size:13px;">
+          Wat mensen volgen en leuk vinden, alles bij elkaar (onboarding,
+          hartjes, Spotify, MCP). &ldquo;30d&rdquo; = er de afgelopen 30 dagen bij gekomen.
+        </p>
+        <div class="grid-3">
+          <div class="stat">
+            <small>Volgen een zaal</small>
+            <strong>{tasteTotals?.venue_people ?? 0}</strong>
+          </div>
+          <div class="stat">
+            <small>Volgen een artiest</small>
+            <strong>{tasteTotals?.artist_people ?? 0}</strong>
+          </div>
+          <div class="stat">
+            <small>Hebben stromingen</small>
+            <strong>{tasteTotals?.genre_people ?? 0}</strong>
+          </div>
+        </div>
+        <div class="grid-3" style="margin-top:1rem;">
+          <div>
+            <h4 style="margin-bottom:0.5rem;">Zalen</h4>
+            <table>
+              <thead>
+                <tr>
+                  <th>Zaal</th>
+                  <th style="text-align:right;">Volgers</th>
+                  <th style="text-align:right;">30d</th>
+                  <th style="text-align:right;">Blok</th>
+                </tr>
+              </thead>
+              <tbody>
+                {topVenues.map((v) => (
+                  <tr>
+                    <td>{v.name} <small style="opacity:0.6;">{v.city}</small></td>
+                    <td style="text-align:right;">{v.followers}</td>
+                    <td style="text-align:right;">{v.recent || ''}</td>
+                    <td style="text-align:right;">{v.blocked || ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <h4 style="margin-bottom:0.5rem;">Artiesten</h4>
+            {topArtists.length === 0 ? (
+              <p style="opacity:0.6;font-size:13px;">Nog niemand.</p>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Artiest</th>
+                    <th style="text-align:right;">Volgers</th>
+                    <th style="text-align:right;">30d</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topArtists.map((a) => (
+                    <tr>
+                      <td>{a.name}</td>
+                      <td style="text-align:right;">{a.followers}</td>
+                      <td style="text-align:right;">{a.recent || ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+          <div>
+            <h4 style="margin-bottom:0.5rem;">Stromingen</h4>
+            {genreTaste.length === 0 ? (
+              <p style="opacity:0.6;font-size:13px;">Nog niemand.</p>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Stroming</th>
+                    <th style="text-align:right;">Leuk</th>
+                    <th style="text-align:right;">Niet</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {genreTaste.map((g) => (
+                    <tr>
+                      <td>{genreLabel(g.genre)}</td>
+                      <td style="text-align:right;">{g.likes}</td>
+                      <td style="text-align:right;">{g.dislikes || ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* ── Zoekvraag & gaten in 't aanbod ── */}
