@@ -3673,6 +3673,31 @@ adminUi.get('/insights', async (c) => {
     `)
   ).rows as Array<{ route: string; views: number; people: number; accounts: number }>;
 
+  // Met welke instellingen: per persoon het laatste `session`-event van de
+  // afgelopen 30 dagen, zodat iemand die tien keer opent één keer telt.
+  const SETTING_LABELS: Record<string, string> = {
+    lang: 'Taal', lang_pref: 'Taalkeuze', mode: 'Nacht/dag', platform: 'Toestel',
+    app: 'App-versie', ota: 'Update', push: 'Meldingen',
+  };
+  const settingRows = (
+    await db.execute(sql`
+      WITH latest AS (
+        SELECT DISTINCT ON (COALESCE(user_id, id::text)) props
+        FROM app_events
+        WHERE name = 'session' AND created_at > NOW() - INTERVAL '30 days'
+        ORDER BY COALESCE(user_id, id::text), created_at DESC
+      )
+      SELECT kv.key, kv.value, COUNT(*)::int AS people
+      FROM latest, jsonb_each_text(latest.props) kv
+      WHERE kv.key IN ('lang','lang_pref','mode','platform','app','ota','push')
+      GROUP BY 1, 2
+      ORDER BY 1, people DESC
+    `)
+  ).rows as Array<{ key: string; value: string; people: number }>;
+  const settings = Object.keys(SETTING_LABELS)
+    .map((key) => ({ key, rows: settingRows.filter((r) => r.key === key) }))
+    .filter((s) => s.rows.length > 0);
+
   return c.html(
     <Layout title="Insights" active="insights">
       <h2>Insights</h2>
@@ -3711,6 +3736,39 @@ adminUi.get('/insights', async (c) => {
               ))}
             </tbody>
           </table>
+        )}
+      </section>
+
+      {/* ── Instellingen ── */}
+      <section style="margin-top:1.5rem;">
+        <h3>Instellingen · 30 dagen</h3>
+        <p style="opacity:0.7;font-size:13px;">
+          Per persoon de laatste keer dat de app openging. &ldquo;Taalkeuze
+          auto&rdquo; = volgt de telefoon.
+        </p>
+        {settings.length === 0 ? (
+          <p style="opacity:0.6;font-size:13px;">Nog geen data: de app stuurt dit vanaf de update van 27 nov 2026.</p>
+        ) : (
+          <div class="grid-3">
+            {settings.map((s) => (
+              <table>
+                <thead>
+                  <tr>
+                    <th>{SETTING_LABELS[s.key]}</th>
+                    <th style="text-align:right;">Mensen</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.rows.map((r) => (
+                    <tr>
+                      <td>{r.value}</td>
+                      <td style="text-align:right;">{r.people}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ))}
+          </div>
         )}
       </section>
 
