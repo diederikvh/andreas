@@ -23,6 +23,7 @@ import { legalRoute } from './routes/legal.js';
 import { dismissesRoute, mirrorRoute } from './routes/mirror.js';
 import { shareInvitesRoute } from './routes/share-invites.js';
 import { pushRoute } from './routes/push.js';
+import { onboardingRoute } from './routes/onboarding.js';
 import { trackRoute } from './routes/track.js';
 import { startScheduler } from './jobs/scheduler.js';
 import { goingRoute } from './routes/going.js';
@@ -423,6 +424,7 @@ app.route('/share-invites', shareInvitesRoute);
 app.route('/venue-follows', venueFollowsRoute);
 app.route('/push', pushRoute);
 app.route('/track', trackRoute);
+app.route('/onboarding', onboardingRoute);
 app.route('/admin', adminRoute);
 
 // Publieke web-routes (landing + share-pagina's + AASA + privacy/voorwaarden).

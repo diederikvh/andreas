@@ -43,7 +43,7 @@ type SceneIcon =
   | { lib: 'io'; name: keyof typeof Ionicons.glyphMap }
   | { lib: 'mci'; name: keyof typeof MaterialCommunityIcons.glyphMap };
 
-const SCENES: Array<{
+export const SCENES: Array<{
   id: AanbevolenScene;
   icon: SceneIcon;
   nl: string;
@@ -58,7 +58,7 @@ const SCENES: Array<{
   { id: 'lezingen', icon: { lib: 'io', name: 'library-outline' }, nl: 'Lezingen & boeken', en: 'Talks & books' },
 ];
 
-const FLAVORS: Array<{
+export const FLAVORS: Array<{
   id: AanbevolenFlavor;
   nl: { label: string; sub: string };
   en: { label: string; sub: string };
@@ -494,7 +494,7 @@ function StepPreview({
   );
 }
 
-function SceneTile({
+export function SceneTile({
   icon,
   label,
   active,

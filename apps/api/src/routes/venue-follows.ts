@@ -3,6 +3,7 @@ import { Hono, type Context } from 'hono';
 
 import { auth } from '../auth.js';
 import { db, schema } from '../db/index.js';
+import { parseCities } from './_helpers.js';
 
 async function requireUserId(c: Context): Promise<string | Response> {
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -218,8 +219,18 @@ venueFollowsRoute.get('/bootstrap-suggestions', async (c) => {
     subtype: schema.venues.subtype,
     imageUrl: schema.venues.imageUrl,
     wijk: schema.venues.wijk,
+    city: schema.venues.city,
     categories: schema.venues.categories,
   };
+
+  // Met een stadkeuze (`?cities=`): alleen die stad, de drukste zalen
+  // eerst (wat er de komende twee maanden speelt).
+  const cities = parseCities(c);
+  const busy = sql`(SELECT COUNT(*) FROM ${schema.occurrences} o
+    JOIN ${schema.events} e ON e.id = o.event_id
+    WHERE e.venue_id = ${schema.venues.id} AND e.published
+      AND o.starts_at > NOW() AND o.starts_at < NOW() + INTERVAL '60 days')`;
+  const order = cities.length > 0 ? [sql`${busy} DESC`, schema.venues.name] : [schema.venues.name];
 
   const baseCond = and(
     eq(schema.venues.published, true),
@@ -227,6 +238,7 @@ venueFollowsRoute.get('/bootstrap-suggestions', async (c) => {
     followedIds.length > 0
       ? not(inArray(schema.venues.id, followedIds))
       : undefined,
+    cities.length > 0 ? inArray(schema.venues.city, cities) : undefined,
   );
 
   const selectedRows = await db
@@ -238,7 +250,7 @@ venueFollowsRoute.get('/bootstrap-suggestions', async (c) => {
         inArray(schema.venues.scene, FLAVOR_MAIN[flavor]),
       ),
     )
-    .orderBy(schema.venues.name)
+    .orderBy(...order)
     .limit(40);
 
   // "Maybe" — naburige flavor + ongetagde venues (scene=null) die de
@@ -256,7 +268,7 @@ venueFollowsRoute.get('/bootstrap-suggestions', async (c) => {
         ),
       ),
     )
-    .orderBy(schema.venues.name)
+    .orderBy(...order)
     .limit(12);
 
   return c.json({ selected: selectedRows, maybe: maybeRows });

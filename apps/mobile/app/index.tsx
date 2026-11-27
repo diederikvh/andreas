@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Appearance, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
-import { ModePick } from '@/components/start/ModePick';
+import { Onboarding } from '@/components/start/Onboarding';
 import { Splash } from '@/components/start/Splash';
 import { ensureAnonymousSession, useSession } from '@/lib/authClient';
 import { markBootDone, takePendingDeepLink } from '@/lib/pendingDeepLink';
@@ -30,12 +30,14 @@ function goHome(): void {
   }
 }
 
-type Stage = 'splash' | 'mode';
+type Stage = 'splash' | 'onboarding';
 
 /**
  * Start flow op cold-start:
  *  - Al eens onboarded → /avond. Punt.
- *  - Eerste keer → splash → mode-pick → /avond.
+ *  - Eerste keer → splash → onboarding (stad, smaak, zalen, artiesten,
+ *    meldingen) → /avond. Nacht of dag volgt de telefoon; wisselen kan
+ *    bovenin met de dn-knop.
  *
  * Er wordt niet meer om een account gevraagd. Bij eerste start loggen we
  * stil anoniem in; dat levert een user-rij en sessie op zodat je meteen
@@ -44,7 +46,7 @@ type Stage = 'splash' | 'mode';
  * bij komen kijken (vrienden, uitnodigen, delen) — dat vraagt de app
  * dáár, niet vooraf.
  *
- * `hasOnboarded` betekent nu dus "mode gekozen", niet "profiel af".
+ * `hasOnboarded` = de onboarding is doorlopen of overgeslagen.
  */
 export default function StartScreen() {
   const roles = useRoles();
@@ -64,14 +66,17 @@ export default function StartScreen() {
     const t = setTimeout(() => {
       const { hasOnboarded } = useModeStore.getState();
       if (hasOnboarded) goHome();
-      else setStage('mode');
+      else {
+        useModeStore.getState().setMode(Appearance.getColorScheme() === 'light' ? 'dag' : 'nacht');
+        setStage('onboarding');
+      }
     }, SPLASH_HOLD_MS);
     return () => clearTimeout(t);
   }, [stage, sessionPending]);
 
-  const handlePicked = () => {
-    // Mode gekozen = onboarding klaar. Er komt geen inlogstap meer
-    // achteraan, dus dit is het moment om 't af te vinken.
+  const handleDone = () => {
+    // Er komt geen inlogstap meer achteraan, dus dit is het moment om
+    // 't af te vinken.
     useModeStore.getState().completeOnboarding();
     goHome();
   };
@@ -89,14 +94,14 @@ export default function StartScreen() {
         </Animated.View>
       )}
 
-      {stage === 'mode' && (
+      {stage === 'onboarding' && (
         <Animated.View
-          key="mode"
+          key="onboarding"
           style={StyleSheet.absoluteFill}
           entering={FadeIn.duration(350)}
           exiting={FadeOut.duration(250)}
         >
-          <ModePick onPicked={handlePicked} />
+          <Onboarding onDone={handleDone} />
         </Animated.View>
       )}
     </View>

@@ -294,6 +294,7 @@ export async function getEvents(
   }
   if (filter.limit) params.set('limit', String(filter.limit));
   if (filter.lean) params.set('lean', '1');
+  addHomeCities(params);
   const qs = params.toString();
   // authedRequest stuurt de bearer mee als die er is, anders niet —
   // /events werkt voor uitgelogde users (zonder friendsSaved data) en
@@ -319,6 +320,7 @@ export async function getForYouEvents(
   } else if (opts.weekOnly) {
     params.set('week', '1');
   }
+  addHomeCities(params);
   const qs = params.toString();
   const { events } = await authedRequest<{ events: ApiEvent[] }>(
     `/events/for-you${qs ? `?${qs}` : ''}`,
@@ -339,6 +341,7 @@ export async function getForYouFeed(
   } = {},
 ): Promise<{ events: ApiEvent[]; nextCursor: string | null }> {
   const params = new URLSearchParams({ mode: 'feed' });
+  addHomeCities(params);
   if (opts.cursor) params.set('cursor', opts.cursor);
   if (opts.limit) params.set('limit', String(opts.limit));
   if (opts.categories && opts.categories.length > 0) {
@@ -379,6 +382,7 @@ export async function getNewEventsSince(
   if (opts.lanes && opts.lanes.length > 0)
     params.set('lane', opts.lanes.join(','));
   if (opts.limit) params.set('limit', String(opts.limit));
+  addHomeCities(params);
   return authedRequest<NewArrivals>(`/events/new?${params.toString()}`);
 }
 
@@ -430,6 +434,7 @@ export async function search(
  */
 export async function getRecentEvents(limit = 10): Promise<ApiEvent[]> {
   const params = new URLSearchParams({ limit: String(limit) });
+  addHomeCities(params);
   const { events } = await authedRequest<{ events: ApiEvent[] }>(
     `/events/new?${params.toString()}`,
   );
@@ -824,6 +829,7 @@ export async function getBootstrapSuggestions(input: {
     scenes: input.scenes.join(','),
     flavor: input.flavor,
   });
+  addHomeCities(params);
   return await authedRequest<{
     selected: BootstrapVenue[];
     maybe: BootstrapVenue[];
@@ -905,6 +911,68 @@ export type ApiMe = {
   createdAt: string;
 };
 
+export type OnboardingArtist = {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  shows: number;
+  nextAt: string;
+  nextVenue: string;
+};
+
+/** Artiesten die binnenkort in je stad spelen en bij je stromingen en
+    smaak passen. `offset` voor de volgende bladzijde. */
+export async function getOnboardingArtists(
+  genres: string[],
+  flavors: AanbevolenFlavor[],
+  offset = 0,
+  limit = 12,
+): Promise<OnboardingArtist[]> {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (genres.length > 0) params.set('genres', genres.join(','));
+  if (flavors.length > 0) params.set('flavors', flavors.join(','));
+  addHomeCities(params);
+  const { artists } = await authedRequest<{ artists: OnboardingArtist[] }>(
+    `/onboarding/artists?${params.toString()}`,
+  );
+  return artists;
+}
+
+export type OnboardingVenue = {
+  id: string;
+  slug: string;
+  name: string;
+  city: string;
+  imageUrl: string | null;
+  following: boolean;
+  blocked: boolean;
+};
+
+/** Zalen in je stad bij wat je trekt; bekende zalen eerst. */
+export async function getOnboardingVenues(
+  scenes: AanbevolenScene[],
+  flavors: AanbevolenFlavor[],
+  offset = 0,
+  limit = 15,
+): Promise<OnboardingVenue[]> {
+  const params = new URLSearchParams({
+    scenes: scenes.join(','),
+    flavors: flavors.join(','),
+    limit: String(limit),
+    offset: String(offset),
+  });
+  addHomeCities(params);
+  const { venues } = await authedRequest<{ venues: OnboardingVenue[] }>(
+    `/onboarding/venues?${params.toString()}`,
+  );
+  return venues;
+}
+
+/** Muziekstromingen die je leuk vindt opslaan (vervangt je likes). */
+export async function saveGenreLikes(likes: string[]): Promise<void> {
+  await authedRequest('/onboarding/genres', { method: 'POST', body: JSON.stringify({ likes }) });
+}
+
 export type TrackEvent = {
   name: string;
   props?: Record<string, string | number | boolean>;
@@ -928,6 +996,7 @@ export async function markNewSeenOnServer(): Promise<void> {
 }
 
 import * as SecureStore from 'expo-secure-store';
+import { addHomeCities } from '@/store/homeCity';
 
 /**
  * Haal het sessie-token uit de SecureStore die @better-auth/expo

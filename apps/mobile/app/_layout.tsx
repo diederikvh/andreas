@@ -29,6 +29,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useIsRegistered } from '@/lib/authClient';
 import { useMe } from '@/lib/queries';
 import { ModeCurtain } from '@/components/ModeCurtain';
+import { PersonalizeSheet } from '@/components/PersonalizeSheet';
 import { PushManager } from '@/components/PushManager';
 import { ScreenTracker } from '@/components/ScreenTracker';
 import { SentryUserBinder } from '@/components/SentryUserBinder';
@@ -177,6 +178,7 @@ function RootLayout() {
                   <InboxNotifier />
                   <SentryUserBinder />
                   <ScreenTracker />
+                  <PersonalizeSheet />
                   <SeenWindowSync />
                   <ShareInviteClaimer />
                   <ShareImportCapture />

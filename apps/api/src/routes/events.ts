@@ -11,6 +11,7 @@ import {
   dislikePenalty,
   findEventsWithOccurrencesInRange,
   maybeUserId,
+  parseCities,
 } from './_helpers.js';
 import {
   getBlockedVenueIds,
@@ -21,6 +22,7 @@ import type { PreferenceProfile } from '../zoek/types.js';
 
 type EventCategory = 'Muziek' | 'Theater' | 'Literatuur' | 'Film' | 'Kunst' | 'Lezing' | 'Activiteit';
 const VALID_CATEGORIES = new Set(['Muziek', 'Theater', 'Literatuur', 'Film', 'Kunst', 'Lezing', 'Activiteit']);
+
 const VALID_CITIES = new Set([
   'amsterdam', 'amstelveen', 'diemen', 'zaandam', 'haarlem',
   'utrecht', 'rotterdam', 'den-haag', 'eindhoven', 'tilburg', 'nijmegen',
@@ -139,6 +141,9 @@ eventsRoute.get('/', async (c) => {
       )}]::text[]`
     );
   }
+
+  const cities = parseCities(c);
+  if (cities.length > 0) eventConditions.push(inArray(schema.venues.city, cities));
 
   const me = await maybeUserId(c);
   if (me) {
@@ -1036,6 +1041,8 @@ eventsRoute.get('/for-you', async (c) => {
   if (categoryFilters.length > 0) {
     eventConditions.push(inArray(schema.events.category, categoryFilters));
   }
+  const cities = parseCities(c);
+  if (cities.length > 0) eventConditions.push(inArray(schema.venues.city, cities));
 
   const candidates = await db
     .select({
@@ -1429,6 +1436,7 @@ const LANE_SQL = sql<Lane>`CASE
 END`;
 
 eventsRoute.get('/new', async (c) => {
+  const newCities = parseCities(c);
   const sinceParam = c.req.query('since');
   let since: Date | null = null;
   if (sinceParam) {
@@ -1510,7 +1518,8 @@ eventsRoute.get('/new', async (c) => {
         since ? gt(schema.occurrences.createdAt, since) : sql`true`,
         blockedVenueIds.size > 0
           ? not(inArray(schema.venues.id, Array.from(blockedVenueIds)))
-          : sql`true`
+          : sql`true`,
+        newCities.length > 0 ? inArray(schema.venues.city, newCities) : sql`true`
       )
     )
     .orderBy(desc(schema.occurrences.createdAt))

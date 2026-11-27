@@ -827,3 +827,12 @@ export async function fetchOccurrenceCards(occurrenceIds: string[]) {
       )
     );
 }
+
+type City = (typeof schema.city.enumValues)[number];
+
+/** `?cities=amsterdam,utrecht` → de geldige steden daaruit. Leeg = alle
+    steden, zoals vóór de stadkeuze in de onboarding. */
+export function parseCities(c: Context): City[] {
+  const raw = (c.req.query('cities') ?? '').split(',').map((s) => s.trim());
+  return schema.city.enumValues.filter((v) => raw.includes(v));
+}

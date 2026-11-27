@@ -26,6 +26,7 @@ import {
   useInviteActionCount,
   useNewArrivalsSince,
 } from '@/lib/queries';
+import { HOME_CITY_OPTIONS, optionsForCities, useHomeCities } from '@/store/homeCity';
 import { useNewFilters } from '@/store/newFilters';
 import { useMode, useRoles } from '@/store/mode';
 import { useNewBadgeSince } from '@/store/sessionTimestamps';
@@ -210,6 +211,25 @@ export default function MeerScreen() {
     },
   ];
 
+  const cityKeys = optionsForCities(useHomeCities());
+  const cityLabel = cityKeys.length
+    ? HOME_CITY_OPTIONS.filter((o) => cityKeys.includes(o.key)).map((o) => o.label).join(', ')
+    : t('alle steden', 'all cities');
+  const instellingen: Entry[] = [
+    {
+      key: 'stad',
+      icon: <Ionicons name="location-outline" size={22} color={roles.accent} />,
+      label: t(`Jouw stad · ${cityLabel}`, `Your city · ${cityLabel}`),
+      onPress: go('/stad'),
+    },
+    {
+      key: 'onboarding',
+      icon: <Ionicons name="sparkles-outline" size={22} color={roles.accent} />,
+      label: t('Onboarding opnieuw doorlopen', 'Redo onboarding'),
+      onPress: go('/onboarding'),
+    },
+  ];
+
   return (
     <View style={[styles.root, { backgroundColor: roles.bg }]}>
       <ScrollView
@@ -223,6 +243,7 @@ export default function MeerScreen() {
         <Group entries={voorJou} label={t('Voor jou', 'For you')} />
         <Group entries={vrienden} label={t('Vrienden', 'Friends')} />
         <Group entries={bladeren} label={t('Bladeren', 'Browse')} />
+        <Group entries={instellingen} label={t('Instellingen', 'Settings')} />
       </ScrollView>
       <AppHeader title={t('Meer', 'More')} />
     </View>
