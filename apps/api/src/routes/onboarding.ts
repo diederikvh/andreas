@@ -173,7 +173,7 @@ onboardingRoute.get('/artists', async (c) => {
   const genres = (c.req.query('genres') ?? '').split(',').map((s) => s.trim()).filter(isGenreKey);
   const cities = parseCities(c);
   const flavors = parseFlavors(c);
-  const limit = Math.min(Math.max(Number(c.req.query('limit')) || 12, 1), 30);
+  const limit = Math.min(Math.max(Number(c.req.query('limit')) || 24, 1), 48);
   // Doorscrollen in de onboarding: telkens de volgende bladzijde.
   const offset = Math.min(Math.max(Number(c.req.query('offset')) || 0, 0), 500);
 
@@ -199,6 +199,7 @@ onboardingRoute.get('/artists', async (c) => {
     shows: number;
     next_at: string;
     next_venue: string;
+    following: boolean;
   }>(sql`
     WITH ${GENRE_ALIAS_CTE},
     shows AS (
@@ -212,16 +213,16 @@ onboardingRoute.get('/artists', async (c) => {
     )
     SELECT a.id, a.name, a.image_url, COUNT(*)::int AS shows,
       MIN(s.starts_at) AS next_at,
-      (ARRAY_AGG(s.venue ORDER BY s.starts_at))[1] AS next_venue
+      (ARRAY_AGG(s.venue ORDER BY s.starts_at))[1] AS next_venue,
+      EXISTS (SELECT 1 FROM ${schema.artistFollows} f
+              WHERE f.user_id = ${me} AND f.artist_id = a.id) AS following
     FROM shows s
     JOIN ${schema.artists} a ON a.id = s.artist_id
-    WHERE NOT EXISTS (
-      SELECT 1 FROM ${schema.artistFollows} f WHERE f.user_id = ${me} AND f.artist_id = a.id
-    )
     GROUP BY a.id
-    -- a.id als laatste: een vaste volgorde, anders schuift een artiest
-    -- tussen twee bladzijdes en zie je 'm twee keer of nooit.
-    ORDER BY (a.image_url IS NOT NULL) DESC, COUNT(*) DESC, MIN(s.starts_at), a.id
+    -- Wie je al volgt eerst (zodat je ziet dat Andreas dat weet), dan met
+    -- foto, dan wie het vaakst speelt. a.id als laatste: een vaste
+    -- volgorde, anders schuift een artiest tussen twee bladzijdes.
+    ORDER BY 7 DESC, (a.image_url IS NOT NULL) DESC, COUNT(*) DESC, MIN(s.starts_at), a.id
     LIMIT ${limit} OFFSET ${offset}
   `);
 
@@ -233,6 +234,7 @@ onboardingRoute.get('/artists', async (c) => {
       shows: r.shows,
       nextAt: r.next_at,
       nextVenue: r.next_venue,
+      following: r.following,
     })),
   });
 });

@@ -149,7 +149,10 @@ function RootLayout() {
                 // scheelt ook ruimte in een blob die op Android al een
                 // keer tegen de CursorWindow-grens aanliep.
                 q.queryKey[0] !== 'search' &&
-                q.queryKey[0] !== 'user-search',
+                q.queryKey[0] !== 'user-search' &&
+                // Onboarding-lijsten zijn van het moment; bewaren levert
+                // alleen een oud formaat op dat bij een update breekt.
+                !String(q.queryKey[0]).startsWith('onboarding-'),
             },
           }}
         >

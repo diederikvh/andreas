@@ -918,6 +918,7 @@ export type OnboardingArtist = {
   shows: number;
   nextAt: string;
   nextVenue: string;
+  following: boolean;
 };
 
 /** Artiesten die binnenkort in je stad spelen en bij je stromingen en
@@ -926,7 +927,7 @@ export async function getOnboardingArtists(
   genres: string[],
   flavors: AanbevolenFlavor[],
   offset = 0,
-  limit = 12,
+  limit = 24,
 ): Promise<OnboardingArtist[]> {
   const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
   if (genres.length > 0) params.set('genres', genres.join(','));

@@ -20,7 +20,8 @@ import {
 } from '@/lib/api';
 import { useLocale, useT } from '@/lib/i18n';
 import { registerForPushNotificationsAsync } from '@/lib/push';
-import { useGenreOptions } from '@/lib/queries';
+import { useArtistFollows, useGenreOptions, useVenues } from '@/lib/queries';
+import { queryClient } from '@/lib/queryClient';
 import { track } from '@/lib/track';
 import {
   HOME_CITY_OPTIONS,
@@ -98,7 +99,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   // Ook doorscrollen: na de bekende zalen komen de kleinere van hetzelfde
   // slag. Alleen de eerste bladzijde zet vinkjes voor je neer.
   const venueQuery = useInfiniteQuery({
-    queryKey: ['onboarding-venues', [...scenes].sort().join(','), [...flavors].sort().join(','), cityKeys.join(',')],
+    queryKey: ['onboarding-venues-v2', [...scenes].sort().join(','), [...flavors].sort().join(','), cityKeys.join(',')],
     queryFn: ({ pageParam }) => getOnboardingVenues([...scenes], [...flavors], pageParam, 15),
     initialPageParam: 0,
     getNextPageParam: (last, all) => (last.length < 15 ? undefined : all.length * 15),
@@ -111,16 +112,24 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     setVenues(new Set(firstVenuePage.filter((v) => !v.following && !v.blocked).slice(0, PRECHECKED).map((v) => v.id)));
   }, [firstVenuePage]);
 
-  // Eindeloos doorscrollen: telkens twaalf meer in dezelfde smaak. Hoe
+  // Eindeloos doorscrollen: telkens 24 meer in dezelfde smaak. 24 en niet
+  // 12: de lijst moet onder de knop doorlopen, anders lijkt hij af. Hoe
   // langer je "die, en die, en die" tikt, hoe beter Andreas je kent.
   const artistQuery = useInfiniteQuery({
-    queryKey: ['onboarding-artists', [...genres].sort().join(','), [...flavors].sort().join(','), cityKeys.join(',')],
-    queryFn: ({ pageParam }) => getOnboardingArtists([...genres], [...flavors], pageParam, 12),
+    queryKey: ['onboarding-artists-v2', [...genres].sort().join(','), [...flavors].sort().join(','), cityKeys.join(',')],
+    queryFn: ({ pageParam }) => getOnboardingArtists([...genres], [...flavors], pageParam, 24),
     initialPageParam: 0,
-    getNextPageParam: (last, all) => (last.length < 12 ? undefined : all.length * 12),
+    getNextPageParam: (last, all) => (last.length < 24 ? undefined : all.length * 24),
     enabled: step === 'artists',
   });
   const artistList = useMemo(() => artistQuery.data?.pages.flat() ?? [], [artistQuery.data]);
+
+  // Voor het klaar-scherm: totalen, niet alleen wat er nu bij kwam. Anders
+  // lijkt het alsof de zalen en artiesten van vóór deze ronde weg zijn.
+  const allVenues = useVenues();
+  const artistFollows = useArtistFollows({ enabled: step === 'done' });
+  const totalVenues = allVenues.data?.filter((v) => v.myFollowState === 'volgen').length;
+  const totalArtists = artistFollows.data?.length;
 
   const next = () => {
     Haptics.selectionAsync();
@@ -147,11 +156,16 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       }
       if (step === 'venues' && venues.size > 0) {
         await bulkFollowVenues([...venues]);
+        // Avond en het klaar-scherm moeten de nieuwe zalen meteen kennen.
+        void queryClient.invalidateQueries({ queryKey: ['venues'] });
         const picked = venueList.filter((v) => venues.has(v.id));
         setDone((d) => ({ ...d, venues: picked }));
       }
       if (step === 'artists' && artists.size > 0) {
         await Promise.all([...artists].map((id) => setArtistFollow(id, true)));
+        for (const key of ['artist-follows', 'followed-artists', 'followed-shows']) {
+          void queryClient.invalidateQueries({ queryKey: [key] });
+        }
         const picked = artistList.filter((a) => artists.has(a.id));
         setDone((d) => ({ ...d, artists: picked }));
       }
@@ -304,14 +318,19 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 style={[
                   styles.venueRow,
                   {
-                    backgroundColor: on && !v.following ? `${roles.accent}26` : roles.bgLift,
+                    // Al gevolgd = goed nieuws, niet "nog doen": zelfde
+                    // zachte tint als aangevinkt, zonder rand, met een vinkje.
+                    backgroundColor: on ? `${roles.accent}26` : roles.bgLift,
                     borderColor: on && !v.following ? roles.accent : 'transparent',
                   },
                 ]}
               >
                 <Text numberOfLines={1} style={[styles.venueName, { color: roles.fg }]}>{v.name}</Text>
                 {v.following ? (
-                  <Text style={[styles.venueMeta, { color: roles.fgMuted }]}>{t('volg je al', 'following')}</Text>
+                  <View style={styles.followingTag}>
+                    <Text style={[styles.venueMeta, { color: roles.fg }]}>{t('volg je al', 'following')}</Text>
+                    <Ionicons name="checkmark-circle" size={20} color={roles.accent} />
+                  </View>
                 ) : v.blocked && !on ? (
                   <Text style={[styles.venueMeta, { color: roles.fgMuted }]}>{t('geblokkeerd', 'blocked')}</Text>
                 ) : (
@@ -326,7 +345,9 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           })}
         </View>
       );
-      cta = venues.size > 0 ? t(`Volg deze ${venues.size}`, `Follow these ${venues.size}`) : t('Volgende', 'Next');
+      // "Er bij": wat je al volgt staat ook groen in beeld, dus het getal
+      // gaat over wat er nieuw bij komt.
+      cta = venues.size > 0 ? t(`Volg er ${venues.size} bij`, `Follow ${venues.size} more`) : t('Volgende', 'Next');
       ctaEnabled = venues.size > 0;
       break;
     }
@@ -343,9 +364,14 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       ) : (
         <View style={styles.artistGrid}>
           {list.map((a) => {
-            const on = artists.has(a.id);
+            const on = a.following || artists.has(a.id);
             return (
-              <Pressable key={a.id} onPress={() => toggle(setArtists, a.id)} style={styles.artist}>
+              <Pressable
+                key={a.id}
+                disabled={a.following}
+                onPress={() => toggle(setArtists, a.id)}
+                style={styles.artist}
+              >
                 <View style={[styles.avatarRing, { borderColor: on ? roles.accent : 'transparent' }]}>
                   {a.imageUrl ? (
                     <Image source={{ uri: a.imageUrl }} style={styles.avatar} contentFit="cover" />
@@ -361,13 +387,15 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                   )}
                 </View>
                 <Text numberOfLines={1} style={[styles.artistName, { color: roles.fg }]}>{a.name}</Text>
-                <Text numberOfLines={1} style={[styles.artistMeta, { color: roles.fgMuted }]}>{a.nextVenue}</Text>
+                <Text numberOfLines={1} style={[styles.artistMeta, { color: a.following ? roles.fg : roles.fgMuted }]}>
+                  {a.following ? t('volg je al', 'following') : a.nextVenue}
+                </Text>
               </Pressable>
             );
           })}
         </View>
       );
-      cta = artists.size > 0 ? t(`Volg deze ${artists.size}`, `Follow these ${artists.size}`) : t('Volgende', 'Next');
+      cta = artists.size > 0 ? t(`Volg er ${artists.size} bij`, `Follow ${artists.size} more`) : t('Volgende', 'Next');
       ctaEnabled = artists.size > 0;
       break;
     }
@@ -392,19 +420,45 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           <SummaryCard icon="location-outline" label={t('Stad', 'City')}>
             <Text style={[styles.summaryValue, { color: roles.fg }]}>{cityLabel || t('Alle steden', 'All cities')}</Text>
           </SummaryCard>
-          {done.venues.length > 0 && (
-            <SummaryCard icon="business-outline" label={t(`${done.venues.length} zalen`, `${done.venues.length} venues`)}>
-              <View style={styles.summaryChips}>
-                {done.venues.map((v) => (
-                  <View key={v.id} style={[styles.summaryChip, { backgroundColor: roles.bgChip }]}>
-                    <Text style={[styles.summaryChipLabel, { color: roles.fg }]}>{v.name}</Text>
-                  </View>
-                ))}
-              </View>
+          {(totalVenues ?? 0) > 0 && (
+            <SummaryCard
+              icon="business-outline"
+              label={
+                done.venues.length > 0
+                  ? t(`${totalVenues} ${totalVenues === 1 ? 'zaal' : 'zalen'} · ${done.venues.length} nieuw`, `${totalVenues} venue${totalVenues === 1 ? '' : 's'} · ${done.venues.length} new`)
+                  : t(`${totalVenues} ${totalVenues === 1 ? 'zaal' : 'zalen'}`, `${totalVenues} venue${totalVenues === 1 ? '' : 's'}`)
+              }
+            >
+              {done.venues.length > 0 ? (
+                <View style={styles.summaryChips}>
+                  {done.venues.map((v) => (
+                    <View key={v.id} style={[styles.summaryChip, { backgroundColor: roles.bgChip }]}>
+                      <Text style={[styles.summaryChipLabel, { color: roles.fg }]}>+ {v.name}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text style={[styles.summaryMeta, { color: roles.fgRead }]}>
+                  {t('Niets bij. Wat je volgde blijft staan.', 'Nothing added. What you followed stays.')}
+                </Text>
+              )}
             </SummaryCard>
           )}
-          {done.artists.length > 0 && (
-            <SummaryCard icon="musical-notes-outline" label={t(`${done.artists.length} artiesten`, `${done.artists.length} artists`)}>
+          {(totalArtists ?? 0) > 0 && (
+            <SummaryCard
+              icon="musical-notes-outline"
+              label={
+                done.artists.length > 0
+                  ? t(`${totalArtists} ${totalArtists === 1 ? 'artiest' : 'artiesten'} · ${done.artists.length} nieuw`, `${totalArtists} artist${totalArtists === 1 ? '' : 's'} · ${done.artists.length} new`)
+                  : t(`${totalArtists} ${totalArtists === 1 ? 'artiest' : 'artiesten'}`, `${totalArtists} artist${totalArtists === 1 ? '' : 's'}`)
+              }
+            >
+              {done.artists.length === 0 ? (
+                <Text style={[styles.summaryMeta, { color: roles.fgRead }]}>
+                  {t('Niets bij. Wat je volgde blijft staan.', 'Nothing added. What you followed stays.')}
+                </Text>
+              ) : (
+              <>
               <View style={styles.faces}>
                 {done.artists.slice(0, 8).map((a, i) =>
                   a.imageUrl ? (
@@ -422,8 +476,10 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 )}
               </View>
               <Text style={[styles.summaryMeta, { color: roles.fgRead }]} numberOfLines={2}>
-                {done.artists.map((a) => a.name).join(', ')}
+                + {done.artists.map((a) => a.name).join(', ')}
               </Text>
+              </>
+              )}
             </SummaryCard>
           )}
           {done.genres.length > 0 && (
@@ -588,6 +644,7 @@ const styles = StyleSheet.create({
   },
   venueName: { fontFamily: fontFamily.bold, fontSize: 15, letterSpacing: -0.3, flex: 1, marginRight: 10 },
   venueMeta: { fontFamily: fontFamily.medium, fontSize: 13 },
+  followingTag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   summaryCard: { borderRadius: 14, padding: 16, gap: 10, alignItems: 'center' },
   summaryHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   summaryLabel: { fontFamily: fontFamily.medium, fontSize: 11, letterSpacing: 0.55, textTransform: 'uppercase' },
