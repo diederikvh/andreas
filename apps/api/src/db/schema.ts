@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  bigserial,
   boolean,
   doublePrecision,
   index,
@@ -1670,4 +1671,24 @@ export const genrePrefs = pgTable(
       .default(sql`now()`),
   },
   (t) => [primaryKey({ columns: [t.userId, t.genre] })]
+);
+
+/**
+ * Wat mensen in de app doen: schermweergaven (`screen`, met `props.route`)
+ * en losse acties. Eigen tabel in plaats van een analytics-SaaS. Geschreven
+ * via `POST /track`, gelezen op /admin/insights, na 12 maanden opgeruimd.
+ * Migratie 0083.
+ */
+export const appEvents = pgTable(
+  'app_events',
+  {
+    id: bigserial({ mode: 'number' }).primaryKey(),
+    userId: text().references(() => users.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    props: jsonb().$type<Record<string, string | number | boolean>>(),
+    createdAt: timestamp({ withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (t) => [index('app_events_created_at_idx').on(t.createdAt)]
 );

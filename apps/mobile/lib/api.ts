@@ -905,6 +905,18 @@ export type ApiMe = {
   createdAt: string;
 };
 
+export type TrackEvent = {
+  name: string;
+  props?: Record<string, string | number | boolean>;
+  at: string;
+};
+
+/** Gebundelde app-events naar `POST /track`. Gooit bij een fout, zodat
+    lib/track.ts de wachtrij kan bewaren. */
+export async function postTrack(events: TrackEvent[]): Promise<void> {
+  await authedRequest('/track', { method: 'POST', body: JSON.stringify({ events }) });
+}
+
 /** Markeer /new als gezien op de server. Stil falen: dit is een
     comfort-feature, geen reden om de gebruiker iets te melden. */
 export async function markNewSeenOnServer(): Promise<void> {

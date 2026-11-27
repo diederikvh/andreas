@@ -11,6 +11,9 @@
  * ook waarom de scrapers extern getriggerd worden; deze taak draait
  * bewust wél intern, zodat een push niet afhangt van een tweede systeem.
  */
+import { sql } from 'drizzle-orm';
+
+import { db } from '../db/index.js';
 import { sendDailyNewPush } from './daily-new-push.js';
 import { linkSubmissionsToEvents } from './linkSubmissions.js';
 import { runReminders, sendDueReminders } from './reminders.js';
@@ -90,6 +93,13 @@ export function startScheduler(): void {
   };
 
   const run = async () => {
+    // App-events ouder dan 12 maanden weg; zo staat het in de privacyverklaring.
+    try {
+      await db.execute(sql`DELETE FROM app_events WHERE created_at < NOW() - INTERVAL '12 months'`);
+    } catch (err) {
+      console.error('[scheduler] app_events opruimen mislukt', err);
+    }
+
     // Eerst koppelen, dan pas de push: een aanmelding die vandaag een echt
     // event is geworden hoort in die melding thuis als het echte event, niet
     // als losse kaart.

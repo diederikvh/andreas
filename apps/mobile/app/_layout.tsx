@@ -30,6 +30,7 @@ import { useIsRegistered } from '@/lib/authClient';
 import { useMe } from '@/lib/queries';
 import { ModeCurtain } from '@/components/ModeCurtain';
 import { PushManager } from '@/components/PushManager';
+import { ScreenTracker } from '@/components/ScreenTracker';
 import { SentryUserBinder } from '@/components/SentryUserBinder';
 import { TicketRehome } from '@/components/TicketRehome';
 import { ShareImportCapture } from '@/components/ShareImportCapture';
@@ -175,6 +176,7 @@ function RootLayout() {
                   <PushManager />
                   <InboxNotifier />
                   <SentryUserBinder />
+                  <ScreenTracker />
                   <SeenWindowSync />
                   <ShareInviteClaimer />
                   <ShareImportCapture />

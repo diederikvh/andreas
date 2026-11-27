@@ -19,8 +19,8 @@ import { PUBLIC_BASE_URL } from './_seo.js';
  */
 export const legalRoute = new Hono();
 
-const LAST_UPDATED_NL = '5 september 2026';
-const LAST_UPDATED_EN = '5 September 2026';
+const LAST_UPDATED_NL = '27 november 2026';
+const LAST_UPDATED_EN = '27 November 2026';
 const CONTACT_EMAIL = 'wij@andreas.amsterdam';
 
 type LegalPage = 'privacy' | 'terms' | 'copyright';
@@ -224,6 +224,7 @@ const PRIVACY_BODY = `
   <li><strong>Saves, vriendschappen, uitnodigingen, gevolgde venues en series</strong> — als je ze maakt.</li>
   <li><strong>Sessies</strong> — een token op je toestel waarmee we weten dat je ingelogd bent. Geldig 180 dagen, schuift mee.</li>
   <li><strong>Server-logs</strong> — IP-adres + user-agent bij elke API-call, zodat we misbruik kunnen herkennen. Maximaal 30 dagen.</li>
+  <li><strong>Gebruik van de app</strong> — welke schermen je opent en wanneer, gekoppeld aan je account. Zo zien we wat mensen echt gebruiken en wat niet. Dit gaat naar onze eigen database, niet naar een analytics-bedrijf.</li>
 </ul>
 
 <h2>Toestel-permissies</h2>
@@ -244,7 +245,7 @@ const PRIVACY_BODY = `
 <h2>Waarom we het opslaan (grondslag)</h2>
 <ul>
   <li><strong>Uitvoering van overeenkomst</strong> (artikel 6.1.b AVG) — login, je profiel, je saves en je vriendennetwerk: zonder deze gegevens werkt de app niet.</li>
-  <li><strong>Gerechtvaardigd belang</strong> (artikel 6.1.f AVG) — server-logs voor misbruikdetectie, en kort bewaren van OTP-codes voor de duur van de inlogpoging.</li>
+  <li><strong>Gerechtvaardigd belang</strong> (artikel 6.1.f AVG) — server-logs voor misbruikdetectie, het bijhouden welke schermen er gebruikt worden om de app te verbeteren, en kort bewaren van OTP-codes voor de duur van de inlogpoging.</li>
 </ul>
 
 <h2>Waar het staat</h2>
@@ -282,6 +283,7 @@ const PRIVACY_BODY = `
   <li><strong>Sessies</strong> — 180 dagen na laatste activiteit.</li>
   <li><strong>OTP-codes</strong> — enkele minuten, zo lang de SMS-code geldig is.</li>
   <li><strong>Server-logs</strong> — maximaal 30 dagen.</li>
+  <li><strong>Gebruik van de app</strong> — 12 maanden, daarna automatisch verwijderd.</li>
   <li><strong>Back-ups</strong> — versleuteld, met dezelfde rollende termijn.</li>
 </ul>
 
@@ -522,6 +524,7 @@ const PRIVACY_BODY_EN = `
   <li><strong>Saves, friendships, invites, followed venues and series</strong> — if you create them.</li>
   <li><strong>Sessions</strong> — a token on your device that keeps you logged in. Valid for 180 days, rolling.</li>
   <li><strong>Server logs</strong> — IP address + user agent on each API call, so we can detect abuse. Max 30 days.</li>
+  <li><strong>App usage</strong> — which screens you open and when, linked to your account. This shows us what people actually use. It goes to our own database, not to an analytics company.</li>
 </ul>
 
 <h2>Device permissions</h2>
@@ -542,7 +545,7 @@ const PRIVACY_BODY_EN = `
 <h2>Why we store it (legal basis)</h2>
 <ul>
   <li><strong>Performance of contract</strong> (article 6.1.b GDPR) — login, profile, saves and friend network: without these the app doesn't function.</li>
-  <li><strong>Legitimate interest</strong> (article 6.1.f GDPR) — server logs for abuse detection, and brief retention of OTP-codes during a login attempt.</li>
+  <li><strong>Legitimate interest</strong> (article 6.1.f GDPR) — server logs for abuse detection, keeping track of which screens are used to improve the app, and brief retention of OTP-codes during a login attempt.</li>
 </ul>
 
 <h2>Where it lives</h2>
@@ -580,6 +583,7 @@ const PRIVACY_BODY_EN = `
   <li><strong>Sessions</strong> — 180 days after last activity.</li>
   <li><strong>OTP codes</strong> — minutes only, as long as the SMS code is valid.</li>
   <li><strong>Server logs</strong> — max 30 days.</li>
+  <li><strong>App usage</strong> — 12 months, then deleted automatically.</li>
   <li><strong>Backups</strong> — encrypted, with the same rolling expiry.</li>
 </ul>
 

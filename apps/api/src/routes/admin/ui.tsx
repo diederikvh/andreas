@@ -3654,6 +3654,25 @@ adminUi.get('/insights', async (c) => {
     gapTerms = gapCandidates.filter(([term]) => !hasSupply(term)).slice(0, 15);
   }
 
+  // ─── Schermen (app_events, migratie 0083) ─────────────────────────
+  // Welke schermen mensen openen, 7 dagen. Unieke mensen naast het aantal
+  // weergaven: één persoon die twintig keer Agenda opent zegt iets anders
+  // dan twintig mensen die het één keer doen.
+  const screens = (
+    await db.execute(sql`
+      SELECT props->>'route' AS route,
+             COUNT(*)::int AS views,
+             COUNT(DISTINCT user_id)::int AS people,
+             COUNT(DISTINCT user_id) FILTER (WHERE NOT u.is_anonymous)::int AS accounts
+      FROM app_events a
+      LEFT JOIN users u ON u.id = a.user_id
+      WHERE a.name = 'screen' AND a.created_at > NOW() - INTERVAL '7 days'
+      GROUP BY 1
+      ORDER BY people DESC, views DESC
+      LIMIT 30
+    `)
+  ).rows as Array<{ route: string; views: number; people: number; accounts: number }>;
+
   return c.html(
     <Layout title="Insights" active="insights">
       <h2>Insights</h2>
@@ -3661,6 +3680,39 @@ adminUi.get('/insights', async (c) => {
         Snapshot van vandaag. Aggregaten over alle users — geen persoonlijke
         identifiers.
       </p>
+
+      {/* ── Schermen ── */}
+      <section style="margin-top:1.5rem;">
+        <h3>Schermen · 7 dagen</h3>
+        <p style="opacity:0.7;font-size:13px;">
+          Welke schermen mensen openen, gesorteerd op het aantal mensen.
+          &ldquo;Met account&rdquo; is het deel daarvan dat is ingelogd.
+        </p>
+        {screens.length === 0 ? (
+          <p style="opacity:0.6;font-size:13px;">Nog geen data: de app stuurt dit vanaf de update van 27 nov 2026.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Scherm</th>
+                <th style="text-align:right;">Mensen</th>
+                <th style="text-align:right;">Met account</th>
+                <th style="text-align:right;">Weergaven</th>
+              </tr>
+            </thead>
+            <tbody>
+              {screens.map((s) => (
+                <tr>
+                  <td>{s.route}</td>
+                  <td style="text-align:right;">{s.people}</td>
+                  <td style="text-align:right;">{s.accounts}</td>
+                  <td style="text-align:right;">{s.views}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
 
       {/* ── Zoekvraag & gaten in 't aanbod ── */}
       <section style="margin-top:1.5rem;">
