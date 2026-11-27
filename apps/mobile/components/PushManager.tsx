@@ -53,7 +53,11 @@ export function PushManager() {
     }
     if (lastTriedUserId.current === userId) return;
     lastTriedUserId.current = userId;
-    void registerForPushNotificationsAsync();
+    // Niet vragen, alleen aanmelden als het al mag. Door anoniem-eerst is
+    // er bij de eerste start meteen een sessie, en dan sprong de iOS-vraag
+    // tijdens de splash al op: die ene kans was weg voordat iemand wist
+    // waarvoor. De vraag zit nu in de onboarding.
+    void registerForPushNotificationsAsync({ ask: false });
   }, [userId]);
 
   // Tap-handler. We luisteren altijd, ook zonder sessie — een tap

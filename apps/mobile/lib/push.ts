@@ -29,8 +29,15 @@ let lastRegisteredToken: string | null = null;
  *
  * Roep aan na een succesvolle login. Veilig om bij elke app-start opnieuw
  * te roepen — server doet upsert op token.
+ *
+ * `ask: false` vraagt niets: alleen aanmelden als er al toestemming is.
+ * iOS toont de vraag maar één keer, dus die hoort op een moment dat de
+ * gebruiker weet waarvoor (de meldingenstap in de onboarding), niet bij
+ * het opstarten.
  */
-export async function registerForPushNotificationsAsync(): Promise<string | null> {
+export async function registerForPushNotificationsAsync(
+  { ask = true }: { ask?: boolean } = {}
+): Promise<string | null> {
   if (!Device.isDevice) return null;
 
   // Android-specific channel zodat Android iets om mee te werken heeft.
@@ -45,7 +52,7 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
 
   const { status: existing } = await Notifications.getPermissionsAsync();
   let status = existing;
-  if (existing !== 'granted') {
+  if (existing !== 'granted' && ask) {
     const { status: requested } = await Notifications.requestPermissionsAsync();
     status = requested;
   }
