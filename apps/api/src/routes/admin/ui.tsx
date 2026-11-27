@@ -3676,7 +3676,7 @@ adminUi.get('/insights', async (c) => {
   // Met welke instellingen: per persoon het laatste `session`-event van de
   // afgelopen 30 dagen, zodat iemand die tien keer opent één keer telt.
   const SETTING_LABELS: Record<string, string> = {
-    lang: 'Taal', lang_pref: 'Taalkeuze', mode: 'Nacht/dag', platform: 'Toestel',
+    city: 'Stad', lang: 'Taal', lang_pref: 'Taalkeuze', mode: 'Nacht/dag', platform: 'Toestel',
     app: 'App-versie', ota: 'Update', push: 'Meldingen',
   };
   const settingRows = (
@@ -3689,7 +3689,7 @@ adminUi.get('/insights', async (c) => {
       )
       SELECT kv.key, kv.value, COUNT(*)::int AS people
       FROM latest, jsonb_each_text(latest.props) kv
-      WHERE kv.key IN ('lang','lang_pref','mode','platform','app','ota','push')
+      WHERE kv.key IN ('city','lang','lang_pref','mode','platform','app','ota','push')
       GROUP BY 1, 2
       ORDER BY 1, people DESC
     `)

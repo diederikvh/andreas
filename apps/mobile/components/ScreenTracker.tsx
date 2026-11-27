@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { useLocaleStore } from '@/lib/i18n';
+import { optionsForCities, useHomeCityStore } from '@/store/homeCity';
 import { track } from '@/lib/track';
 import { useModeStore } from '@/store/mode';
 
@@ -29,6 +30,7 @@ async function trackSession() {
     lang: locale,
     lang_pref: preference,
     mode: useModeStore.getState().mode,
+    city: optionsForCities(useHomeCityStore.getState().cities).join(',') || 'alle',
     platform: Platform.OS,
     os: String(Platform.Version),
     app: Constants.expoConfig?.version ?? '?',

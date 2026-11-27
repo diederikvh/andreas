@@ -224,7 +224,7 @@ const PRIVACY_BODY = `
   <li><strong>Saves, vriendschappen, uitnodigingen, gevolgde venues en series</strong> — als je ze maakt.</li>
   <li><strong>Sessies</strong> — een token op je toestel waarmee we weten dat je ingelogd bent. Geldig 180 dagen, schuift mee.</li>
   <li><strong>Server-logs</strong> — IP-adres + user-agent bij elke API-call, zodat we misbruik kunnen herkennen. Maximaal 30 dagen.</li>
-  <li><strong>Gebruik van de app</strong> — welke schermen je opent en wanneer, en met welke instellingen (taal, nacht/dag, toesteltype, app-versie, of meldingen aan staan), gekoppeld aan je account. Zo zien we wat mensen echt gebruiken en wat niet. Dit gaat naar onze eigen database, niet naar een analytics-bedrijf.</li>
+  <li><strong>Gebruik van de app</strong> — welke schermen je opent en wanneer, en met welke instellingen (stad, taal, nacht/dag, toesteltype, app-versie, of meldingen aan staan), gekoppeld aan je account. Zo zien we wat mensen echt gebruiken en wat niet. Dit gaat naar onze eigen database, niet naar een analytics-bedrijf.</li>
   <li><strong>Crashrapporten</strong> — als de app of de server vastloopt of crasht: wat er misging, toestelmodel, besturingssysteem, app-versie, de laatste schermen voor de fout, en je account-ID en handle zodat we je melding kunnen terugvinden. Geen telefoonnummer en geen IP-adres (Sentry leidt er wel de stad uit af), en geen gedeelde bestanden of tickets. Van een klein deel van de sessies (5%) meten we ook de laadsnelheid.</li>
 </ul>
 
@@ -527,7 +527,7 @@ const PRIVACY_BODY_EN = `
   <li><strong>Saves, friendships, invites, followed venues and series</strong> — if you create them.</li>
   <li><strong>Sessions</strong> — a token on your device that keeps you logged in. Valid for 180 days, rolling.</li>
   <li><strong>Server logs</strong> — IP address + user agent on each API call, so we can detect abuse. Max 30 days.</li>
-  <li><strong>App usage</strong> — which screens you open and when, and with which settings (language, night/day, device type, app version, whether notifications are on), linked to your account. This shows us what people actually use. It goes to our own database, not to an analytics company.</li>
+  <li><strong>App usage</strong> — which screens you open and when, and with which settings (city, language, night/day, device type, app version, whether notifications are on), linked to your account. This shows us what people actually use. It goes to our own database, not to an analytics company.</li>
   <li><strong>Crash reports</strong> — when the app or server hangs or crashes: what went wrong, device model, operating system, app version, the last screens before the error, and your account ID and handle so we can find your report. No phone number and no IP address (Sentry does derive the city from it), and no shared files or tickets. For a small share of sessions (5%) we also measure loading speed.</li>
 </ul>
 
