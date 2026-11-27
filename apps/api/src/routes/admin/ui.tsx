@@ -3694,6 +3694,45 @@ adminUi.get('/insights', async (c) => {
       ORDER BY 1, people DESC
     `)
   ).rows as Array<{ key: string; value: string; people: number }>;
+  // Eerste sessie: wat nieuwe mensen in hun eerste uur zien, en waar wie
+  // nooit terugkomt het laatst was. Alleen wie na de start van de tracking
+  // (27 nov 2026) installeerde en minstens een dag oud is, anders tel je
+  // mensen als "weg" die gewoon nog niet terug konden zijn.
+  const FIRST_SESSION = sql`
+    WITH nieuw AS (
+      SELECT u.id, MIN(a.created_at) AS t0
+      FROM users u JOIN app_events a ON a.user_id = u.id
+      WHERE u.created_at >= '2026-11-27' AND u.created_at > NOW() - INTERVAL '30 days'
+        AND u.created_at <= NOW() - INTERVAL '1 day'
+      GROUP BY u.id
+    ),
+    eerste AS (
+      SELECT n.id, a.props->>'route' AS route, a.created_at,
+        NOT EXISTS (
+          SELECT 1 FROM app_events b
+          WHERE b.user_id = n.id AND b.created_at > n.t0 + INTERVAL '1 hour'
+        ) AS weg
+      FROM nieuw n JOIN app_events a ON a.user_id = n.id
+        AND a.name = 'screen' AND a.created_at <= n.t0 + INTERVAL '1 hour'
+    )`;
+  const [firstTotals] = (
+    await db.execute(sql`${FIRST_SESSION}
+      SELECT COUNT(DISTINCT id)::int AS nieuw, COUNT(DISTINCT id) FILTER (WHERE weg)::int AS weg
+      FROM eerste`)
+  ).rows as Array<{ nieuw: number; weg: number }>;
+  const firstScreens = (
+    await db.execute(sql`${FIRST_SESSION}
+      SELECT route, COUNT(DISTINCT id)::int AS people,
+        COUNT(DISTINCT id) FILTER (WHERE weg)::int AS gone
+      FROM eerste GROUP BY route ORDER BY people DESC LIMIT 20`)
+  ).rows as Array<{ route: string; people: number; gone: number }>;
+  const lastScreens = (
+    await db.execute(sql`${FIRST_SESSION}
+      SELECT route, COUNT(*)::int AS people FROM (
+        SELECT DISTINCT ON (id) id, route FROM eerste WHERE weg ORDER BY id, created_at DESC
+      ) l GROUP BY route ORDER BY people DESC LIMIT 15`)
+  ).rows as Array<{ route: string; people: number }>;
+
   const settings = Object.keys(SETTING_LABELS)
     .map((key) => ({ key, rows: settingRows.filter((r) => r.key === key) }))
     .filter((s) => s.rows.length > 0);
@@ -3736,6 +3775,76 @@ adminUi.get('/insights', async (c) => {
               ))}
             </tbody>
           </table>
+        )}
+      </section>
+
+      {/* ── Eerste sessie ── */}
+      <section style="margin-top:1.5rem;">
+        <h3>Eerste sessie · nieuwe mensen, 30 dagen</h3>
+        <p style="opacity:0.7;font-size:13px;">
+          Wat nieuwe mensen in hun eerste uur zien. &ldquo;Weg&rdquo; = daarna
+          nooit meer geopend. Telt pas wie minstens een dag geleden installeerde.
+        </p>
+        {!firstTotals || firstTotals.nieuw === 0 ? (
+          <p style="opacity:0.6;font-size:13px;">Nog geen nieuwe mensen sinds de tracking (27 nov 2026) die al een dag oud zijn.</p>
+        ) : (
+          <>
+            <div class="grid-3">
+              <div class="stat">
+                <small>Nieuwe mensen</small>
+                <strong>{firstTotals.nieuw}</strong>
+              </div>
+              <div class="stat">
+                <small>Na eerste sessie weg</small>
+                <strong>{firstTotals.weg}</strong>
+                <span style="font-size:12px;opacity:0.7;">
+                  {Math.round((100 * firstTotals.weg) / firstTotals.nieuw)}%
+                </span>
+              </div>
+            </div>
+            <div class="grid-2" style="margin-top:1rem;">
+              <div>
+                <h4 style="margin-bottom:0.5rem;">Gezien in het eerste uur</h4>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Scherm</th>
+                      <th style="text-align:right;">Mensen</th>
+                      <th style="text-align:right;">Daarvan weg</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {firstScreens.map((s) => (
+                      <tr>
+                        <td>{s.route}</td>
+                        <td style="text-align:right;">{s.people}</td>
+                        <td style="text-align:right;">{s.gone}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div>
+                <h4 style="margin-bottom:0.5rem;">Laatste scherm voor ze stopten</h4>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Scherm</th>
+                      <th style="text-align:right;">Mensen</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lastScreens.map((s) => (
+                      <tr>
+                        <td>{s.route}</td>
+                        <td style="text-align:right;">{s.people}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
         )}
       </section>
 
