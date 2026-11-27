@@ -225,6 +225,7 @@ const PRIVACY_BODY = `
   <li><strong>Sessies</strong> — een token op je toestel waarmee we weten dat je ingelogd bent. Geldig 180 dagen, schuift mee.</li>
   <li><strong>Server-logs</strong> — IP-adres + user-agent bij elke API-call, zodat we misbruik kunnen herkennen. Maximaal 30 dagen.</li>
   <li><strong>Gebruik van de app</strong> — welke schermen je opent en wanneer, gekoppeld aan je account. Zo zien we wat mensen echt gebruiken en wat niet. Dit gaat naar onze eigen database, niet naar een analytics-bedrijf.</li>
+  <li><strong>Crashrapporten</strong> — als de app of de server vastloopt of crasht: wat er misging, toestelmodel, besturingssysteem, app-versie, de laatste schermen voor de fout, en je account-ID en handle zodat we je melding kunnen terugvinden. Geen telefoonnummer en geen IP-adres (Sentry leidt er wel de stad uit af), en geen gedeelde bestanden of tickets. Van een klein deel van de sessies (5%) meten we ook de laadsnelheid.</li>
 </ul>
 
 <h2>Toestel-permissies</h2>
@@ -245,7 +246,7 @@ const PRIVACY_BODY = `
 <h2>Waarom we het opslaan (grondslag)</h2>
 <ul>
   <li><strong>Uitvoering van overeenkomst</strong> (artikel 6.1.b AVG) — login, je profiel, je saves en je vriendennetwerk: zonder deze gegevens werkt de app niet.</li>
-  <li><strong>Gerechtvaardigd belang</strong> (artikel 6.1.f AVG) — server-logs voor misbruikdetectie, het bijhouden welke schermen er gebruikt worden om de app te verbeteren, en kort bewaren van OTP-codes voor de duur van de inlogpoging.</li>
+  <li><strong>Gerechtvaardigd belang</strong> (artikel 6.1.f AVG) — server-logs voor misbruikdetectie, het bijhouden welke schermen er gebruikt worden om de app te verbeteren, crashrapporten om fouten op te lossen, en kort bewaren van OTP-codes voor de duur van de inlogpoging.</li>
 </ul>
 
 <h2>Waar het staat</h2>
@@ -263,6 +264,7 @@ const PRIVACY_BODY = `
     <tr><td>Server-hosting</td><td>Fly.io Inc.</td><td>Amsterdam</td></tr>
     <tr><td>Image-opslag (avatars, foto's)</td><td>BunnyWay d.o.o.</td><td>Ljubljana (Slovenië)</td></tr>
     <tr><td>SMS / inlog-code</td><td>Bird B.V. (voorheen MessageBird)</td><td>Amsterdam</td></tr>
+    <tr><td>Crashrapporten</td><td>Functional Software, Inc. (Sentry)</td><td>Frankfurt (Duitsland)</td></tr>
     <tr><td>App-distributie</td><td>Apple Distribution International</td><td>Ierland (App Store-publicatie)</td></tr>
     <tr><td>Push-notificaties (verzending)</td><td>650 Industries, Inc. (Expo)</td><td>Verenigde Staten</td></tr>
     <tr><td>Push-notificaties (bezorging Android)</td><td>Google Ireland Ltd. (Firebase Cloud Messaging)</td><td>Ierland, met verwerking in de VS</td></tr>
@@ -270,7 +272,7 @@ const PRIVACY_BODY = `
   </tbody>
 </table>
 <p style="font-size:13px;opacity:0.75;">
-  Met Fly.io en Neon (US-bedrijven met EU-regio's) hebben we een
+  Met Fly.io, Neon en Sentry (US-bedrijven met EU-regio's) hebben we een
   verwerkers-overeenkomst gesloten op basis van de Standard Contractual
   Clauses. Voor Google geldt de Cloud Data Processing Addendum, met
   doorgifte onder het EU-US Data Privacy Framework en aanvullende
@@ -284,6 +286,7 @@ const PRIVACY_BODY = `
   <li><strong>OTP-codes</strong> — enkele minuten, zo lang de SMS-code geldig is.</li>
   <li><strong>Server-logs</strong> — maximaal 30 dagen.</li>
   <li><strong>Gebruik van de app</strong> — 12 maanden, daarna automatisch verwijderd.</li>
+  <li><strong>Crashrapporten</strong> — maximaal 90 dagen.</li>
   <li><strong>Back-ups</strong> — versleuteld, met dezelfde rollende termijn.</li>
 </ul>
 
@@ -525,6 +528,7 @@ const PRIVACY_BODY_EN = `
   <li><strong>Sessions</strong> — a token on your device that keeps you logged in. Valid for 180 days, rolling.</li>
   <li><strong>Server logs</strong> — IP address + user agent on each API call, so we can detect abuse. Max 30 days.</li>
   <li><strong>App usage</strong> — which screens you open and when, linked to your account. This shows us what people actually use. It goes to our own database, not to an analytics company.</li>
+  <li><strong>Crash reports</strong> — when the app or server hangs or crashes: what went wrong, device model, operating system, app version, the last screens before the error, and your account ID and handle so we can find your report. No phone number and no IP address (Sentry does derive the city from it), and no shared files or tickets. For a small share of sessions (5%) we also measure loading speed.</li>
 </ul>
 
 <h2>Device permissions</h2>
@@ -545,7 +549,7 @@ const PRIVACY_BODY_EN = `
 <h2>Why we store it (legal basis)</h2>
 <ul>
   <li><strong>Performance of contract</strong> (article 6.1.b GDPR) — login, profile, saves and friend network: without these the app doesn't function.</li>
-  <li><strong>Legitimate interest</strong> (article 6.1.f GDPR) — server logs for abuse detection, keeping track of which screens are used to improve the app, and brief retention of OTP-codes during a login attempt.</li>
+  <li><strong>Legitimate interest</strong> (article 6.1.f GDPR) — server logs for abuse detection, keeping track of which screens are used to improve the app, crash reports to fix bugs, and brief retention of OTP-codes during a login attempt.</li>
 </ul>
 
 <h2>Where it lives</h2>
@@ -563,6 +567,7 @@ const PRIVACY_BODY_EN = `
     <tr><td>Server hosting</td><td>Fly.io Inc.</td><td>Amsterdam</td></tr>
     <tr><td>Image storage (avatars, photos)</td><td>BunnyWay d.o.o.</td><td>Ljubljana (Slovenia)</td></tr>
     <tr><td>SMS / login code</td><td>Bird B.V. (formerly MessageBird)</td><td>Amsterdam</td></tr>
+    <tr><td>Crash reports</td><td>Functional Software, Inc. (Sentry)</td><td>Frankfurt (Germany)</td></tr>
     <tr><td>App distribution</td><td>Apple Distribution International</td><td>Ireland (App Store publication)</td></tr>
     <tr><td>Push notifications (dispatch)</td><td>650 Industries, Inc. (Expo)</td><td>United States</td></tr>
     <tr><td>Push notifications (Android delivery)</td><td>Google Ireland Ltd. (Firebase Cloud Messaging)</td><td>Ireland, processed in the US</td></tr>
@@ -570,7 +575,7 @@ const PRIVACY_BODY_EN = `
   </tbody>
 </table>
 <p style="font-size:13px;opacity:0.75;">
-  With Fly.io and Neon (US companies with EU regions) we've signed a
+  With Fly.io, Neon and Sentry (US companies with EU regions) we've signed a
   data-processing agreement based on the Standard Contractual Clauses.
   For Google the Cloud Data Processing Addendum applies, with transfers
   under the EU-US Data Privacy Framework and supplementary Standard
@@ -584,6 +589,7 @@ const PRIVACY_BODY_EN = `
   <li><strong>OTP codes</strong> — minutes only, as long as the SMS code is valid.</li>
   <li><strong>Server logs</strong> — max 30 days.</li>
   <li><strong>App usage</strong> — 12 months, then deleted automatically.</li>
+  <li><strong>Crash reports</strong> — max 90 days.</li>
   <li><strong>Backups</strong> — encrypted, with the same rolling expiry.</li>
 </ul>
 
