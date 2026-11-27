@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
+import * as Notifications from 'expo-notifications';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -77,12 +78,25 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
     push: boolean;
   }>({ venues: [], artists: [], genres: [], push: false });
 
+  // Staan meldingen al aan, dan geen vraag meer: een knop "zet aan" bij
+  // iets wat al aan staat doet denken dat je 'm uit moet zetten.
+  const [pushGranted, setPushGranted] = useState(false);
+  useEffect(() => {
+    Notifications.getPermissionsAsync()
+      .then(({ status }) => {
+        if (status !== 'granted') return;
+        setPushGranted(true);
+        setDone((d) => ({ ...d, push: true }));
+      })
+      .catch(() => {});
+  }, []);
+
   const wantsMusic = [...scenes].some((s) => MUSIC_SCENES.includes(s));
   const steps: Step[] = useMemo(
     () =>
       ['city', 'scenes', ...(wantsMusic ? (['music'] as Step[]) : []), 'venues',
-        ...(wantsMusic ? (['artists'] as Step[]) : []), 'push', 'done'] as Step[],
-    [wantsMusic]
+        ...(wantsMusic ? (['artists'] as Step[]) : []), ...(pushGranted ? [] : (['push'] as Step[])), 'done'] as Step[],
+    [wantsMusic, pushGranted]
   );
   const index = steps.indexOf(step);
   const progress = (index + 1) / steps.length;
